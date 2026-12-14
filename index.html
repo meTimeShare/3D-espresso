@@ -2,13 +2,13 @@ Attachment index.html added.None selected
 
 Skip to content
 Using Gmail with screen readers
-1 of 2,068
+1 of 2,046
 index.html
 Inbox
 
 Connie Kwong <twotwone@gmail.com>
 Attachments
-7:24 PM (0 minutes ago)
+7:52 PM (0 minutes ago)
 to me
 
  One attachment
@@ -57,6 +57,10 @@ index.html
   .hot { width: 12px !important; height: 12px !important; border: none !important; background: #f2b705 !important; box-shadow: 0 0 6px 1px rgba(242,183,5,.85) !important; color: transparent !important; font-size: 0 !important; text-shadow: none !important; animation: none !important; padding: 0 !important; }
   .hot::before { content: ""; position: absolute; left: -6px; top: -6px; right: -6px; bottom: -6px; }
   .hot:hover { background: #ffd54a !important; }
+  #dpad { position: fixed; right: 80px; bottom: 14px; z-index: 7; display: grid; grid-template-columns: repeat(3, 34px); gap: 4px; }
+  #dpad button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgba(255,255,255,.6); background: rgba(31,22,17,.75); color: #fff; font-size: 14px; cursor: pointer; padding: 0; margin: 0; touch-action: none; }
+  #dpad button:active { background: #c8762b; }
+  #soundBtn { position: fixed; right: 12px; top: 12px; z-index: 7; width: 40px; height: 40px; border-radius: 50%; border: 2px solid rgba(255,255,255,.6); background: rgba(31,22,17,.75); color: #fff; font-size: 18px; cursor: pointer; padding: 0; }
 </style>
 <script type="importmap">
 { "imports": {
@@ -76,7 +80,12 @@ index.html
   <p id="ptext">拖動旋轉，點半透明圓點，逐個零件睇原理。右下角圓掣：🔘 開關機、💨 蒸氣、💧 熱水、☕ 沖啡（30 ml）。機身正面右上（蒸汽棒上面）亦有開關掣，可以直接點。拖動杯或奶壺可以前後左右移動，靠近水柱、沖煮頭或蒸汽棒會自動吸附，點一下就跳去下一個位置。🥛 換新牛奶。</p>
 </div>
 <div id="hud">咖啡 0 ml｜熱水 0 ml</div>
-<div id="wandCtl"><label>蒸汽棒左右 <input type="range" id="yaw" min="-60" max="60" value="0"></label><label>蒸汽棒上下 <input type="range" id="pitch" min="-40" max="40" value="0"></label></div>
+<div id="dpad">
+  <span></span><button id="wU" title="蒸汽棒向上">▲</button><span></span>
+  <button id="wL" title="蒸汽棒向左">◀</button><button id="wC" title="蒸汽棒回正">◎</button><button id="wR" title="蒸汽棒向右">▶</button>
+  <span></span><button id="wD" title="蒸汽棒向下">▼</button><span></span>
+</div>
+<button id="soundBtn" title="聲音開關">🔊</button>
 <div id="fab">
   <button id="powerBtn" title="開關">🔘</button>
   <button id="grindBtn" title="磨豆">⚙️</button>
@@ -137,7 +146,11 @@ add(new THREE.BoxGeometry(4.4, 0.4, 5.4), steel, 0, 0.2, 0.4);
 });
 
 const silverMat = new THREE.MeshStandardMaterial({ color: 0xe6e9ee, metalness: 0.7, roughness: 0.28 });
-add(new THREE.BoxGeometry(4.2, 0.15, 2.0), silverMat, 0, 0.475, 3.1);
+add(new THREE.BoxGeometry(4.2, 0.04, 2.0), dark, 0, 0.42, 3.1);
+[[-1, 0], [1, 0]].forEach(([s]) => add(new THREE.BoxGeometry(0.06, 0.15, 2.0), silverMat, s * 2.07, 0.475, 3.1));
+[-1, 1].forEach((s) => add(new THREE.BoxGeometry(4.2, 0.15, 0.06), silverMat, 0, 0.475, 3.1 + s * 0.97));
+for (let i = 0; i < 29; i++) add(new THREE.BoxGeometry(0.06, 0.04, 1.88), silverMat, -1.96 + i * 0.14, 0.53, 3.1);
+[-0.6, 0, 0.6].forEach((z) => add(new THREE.BoxGeometry(4.0, 0.04, 0.05), silverMat, 0, 0.51, 3.1 + z));
 add(new THREE.BoxGeometry(4.4, 0.4, 1.6), steel, 0, 0.2, 3.9);
 
 const shell = add(new THREE.BoxGeometry(4.0, 3.6, 4.6), glass, 0, 2.2, 0);
@@ -326,8 +339,20 @@ steamBtn.onclick = () => {
   steamOn = !steamOn;
   steamBtn.classList.toggle("on", steamOn);
 };
-document.getElementById("yaw").oninput = (e) => { wandGroup.rotation.y = THREE.MathUtils.degToRad(+e.target.value); };
-document.getElementById("pitch").oninput = (e) => { wandGroup.rotation.x = THREE.MathUtils.degToRad(+e.target.value); };
+let wandYaw = 0, wandPitch = 0;
+function applyWand() { wandGroup.rotation.y = THREE.MathUtils.degToRad(wandYaw); wandGroup.rotation.x = THREE.MathUtils.degToRad(wandPitch); }
+function holdBtn(id, fn) {
+  const el = document.getElementById(id);
+  let iv = null;
+  const stop = () => { if (iv) { clearInterval(iv); iv = null; } };
+  el.onpointerdown = (e) => { e.preventDefault(); fn(); stop(); iv = setInterval(fn, 50); };
+  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => el.addEventListener(ev, stop));
+}
+holdBtn("wL", () => { wandYaw = Math.max(-60, wandYaw - 2); applyWand(); });
+holdBtn("wR", () => { wandYaw = Math.min(60, wandYaw + 2); applyWand(); });
+holdBtn("wU", () => { wandPitch = Math.max(-40, wandPitch - 2); applyWand(); });
+holdBtn("wD", () => { wandPitch = Math.min(40, wandPitch + 2); applyWand(); });
+document.getElementById("wC").onclick = () => { wandYaw = 0; wandPitch = 0; applyWand(); };
 
 const steamDots = [];
 const dotMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -370,6 +395,7 @@ function updateSteam(now) {
   updatePitcher(now);
   updateGrinder(now);
   updateCrowd(now);
+  updateSound();
   jets.forEach((j) => { j.visible = steamOn; });
   puffs.visible = steamOn;
   steamDots.forEach((sd) => {
@@ -748,8 +774,11 @@ function updatePitcher(now) {
     const cs = 0.58 + 0.6 * coffeeMesh.scale.y;
     if (!heat && coffeeMesh.scale.y > 0.05 && Math.hypot(tw.x - cupX, tw.z - (2.85 + cupZ)) < 0.4 && tw.y > 0.58 && tw.y < cs + 0.1) heat = { top: Math.max(cs, tw.y + 0.05), kind: "c" };
   }
+  steamMode = 0;
+  if (heat && heat.kind === "c") steamMode = 2;
   if (heat && heat.kind === "p") {
     const aer = (milkTop - tw.y) < 0.1 && milkT < 45;
+    steamMode = aer ? 1 : 2;
     milkT = Math.min(100, milkT + dt * (aer ? 3 : 6));
     if (aer && foamH < FOAM_MAX) foamH = Math.min(FOAM_MAX, foamH + dt * 0.05);
   }
@@ -914,7 +943,7 @@ const grindBtn = document.getElementById("grindBtn");
 grindBtn.onclick = () => {
   if (grinding) { grinding = false; return; }
   if (pfDock !== "grinder") { pourMsg = "手柄未放上磨豆機"; pourMsgUntil = performance.now() + 3000; return; }
-  if (gG >= 18) gG = 0;
+  if (gG >= 21) gG = 0;
   grinding = true;
 };
 function updateGrinder(now) {
@@ -924,9 +953,9 @@ function updateGrinder(now) {
   if (!(dragging && dragObj === "pf")) { pfX += (pfTX - pfX) * k; pfY += (pfTY - pfY) * k; pfZ += (pfTZ - pfZ) * k; }
   pfGroup.position.set(pfX, pfY, pfZ);
   if (grinding && pfDock !== "grinder") grinding = false;
-  if (grinding) { gG += dt * 2.6; if (gG >= 18) { gG = 18; grinding = false; } collar.rotation.y += dt * 8; }
+  if (grinding) { gG += dt * 2.6; if (gG >= 21) { gG = 21; grinding = false; } collar.rotation.y += dt * 8; }
   grindBtn.classList.toggle("on", grinding);
-  const frac = gG / 18;
+  const frac = gG / 21;
   pfGrounds.scale.y = Math.max(0.001, frac * 0.28);
   pfGrounds.visible = gG > 0.2;
   const sc = 1 - 0.75 * frac;
@@ -1137,6 +1166,53 @@ document.getElementById("pfBtn").onclick = () => {
   else { pfDock = "grinder"; pfTX = GDX; pfTY = GDY; pfTZ = GDZ; }
 };
 
+let steamMode = 0, soundOn = true, audioCtx = null, snd = null;
+function initAudio() {
+  if (audioCtx) { if (audioCtx.state === "suspended") audioCtx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  audioCtx = new AC();
+  const sr = audioCtx.sampleRate, buf = audioCtx.createBuffer(1, sr * 2, sr), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const noise = () => { const s = audioCtx.createBufferSource(); s.buffer = buf; s.loop = true; s.start(); return s; };
+  const gain = (v) => { const g = audioCtx.createGain(); g.gain.value = v; return g; };
+  const filt = (type, f, q) => { const x = audioCtx.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; return x; };
+  const master = gain(0.6);
+  master.connect(audioCtx.destination);
+  const grindGain = gain(0), rattle = gain(0.6);
+  noise().connect(filt("bandpass", 1100, 0.9)).connect(rattle).connect(grindGain).connect(master);
+  const lfo = audioCtx.createOscillator(); lfo.frequency.value = 23;
+  const lfoG = gain(0.4); lfo.connect(lfoG).connect(rattle.gain); lfo.start();
+  const motorGain = gain(0), motor = audioCtx.createOscillator();
+  motor.type = "sawtooth"; motor.frequency.value = 85;
+  motor.connect(filt("lowpass", 400, 0.7)).connect(motorGain).connect(master); motor.start();
+  const hissGain = gain(0);
+  noise().connect(filt("highpass", 3200, 0.5)).connect(hissGain).connect(master);
+  const tearGain = gain(0), tearAm = gain(0.5);
+  noise().connect(filt("bandpass", 2300, 2.5)).connect(tearAm).connect(tearGain).connect(master);
+  const lfo2 = audioCtx.createOscillator(); lfo2.frequency.value = 7;
+  const lfo2G = gain(0.5); lfo2.connect(lfo2G).connect(tearAm.gain); lfo2.start();
+  const rollGain = gain(0), rollAm = gain(0.6);
+  noise().connect(filt("lowpass", 1000, 0.8)).connect(rollAm).connect(rollGain).connect(master);
+  const lfo3 = audioCtx.createOscillator(); lfo3.frequency.value = 11;
+  const lfo3G = gain(0.35); lfo3.connect(lfo3G).connect(rollAm.gain); lfo3.start();
+  snd = { grindGain, motorGain, hissGain, tearGain, rollGain };
+}
+["pointerdown", "keydown"].forEach((ev) => window.addEventListener(ev, initAudio));
+const soundBtn = document.getElementById("soundBtn");
+soundBtn.onclick = () => { soundOn = !soundOn; soundBtn.textContent = soundOn ? "🔊" : "🔇"; initAudio(); };
+function updateSound() {
+  if (!audioCtx || !snd) return;
+  const t = audioCtx.currentTime, on = soundOn && audioCtx.state === "running";
+  const st = on && steamOn && powerOn;
+  const set = (n, v) => n.gain.setTargetAtTime(v, t, 0.08);
+  set(snd.grindGain, on && grinding ? 0.5 : 0);
+  set(snd.motorGain, on && grinding ? 0.12 : 0);
+  set(snd.hissGain, st ? (steamMode === 0 ? 0.2 : (steamMode === 1 ? 0.06 : 0.03)) : 0);
+  set(snd.tearGain, st && steamMode === 1 ? 0.35 : 0);
+  set(snd.rollGain, st && steamMode === 2 ? 0.5 : 0);
+}
+
 const SPOTS = [
   { p: [0, 1.7, -1.8], t: "水箱", d: "儲存沖煮同產生蒸氣用嘅水。水位要保持喺安全線之上，太低泵會空轉。" },
   { p: [-1.2, 1.4, 0.8], t: "泵", d: "將水加壓到大約 9 bar，經藍色水管送入熱交換器入口，再去沖煮頭。" },
@@ -1146,12 +1222,12 @@ const SPOTS = [
   { p: [0.3, 3.3, 1.2], t: "熱虹吸暖管", d: "熱交換器出口嘅熱水經上管去沖煮頭，冷卻後變重，經下管沉返，靠冷熱密度差自己循環，令沖煮頭保持穩定高溫。" },
   { p: [0, 3.7, 2.5], t: "E61 沖煮頭", d: "Faema 於 1961 年推出嘅鍍鉻黃銅沖煮頭，熱質量大，溫度穩定，係好多機沿用嘅經典設計。" },
   { p: [1.9, 3.0, 2.45], t: "蒸氣閥", d: "旋鈕控制蒸氣由鍋爐去蒸汽棒。打奶泡前先開閥放幾秒蒸氣排走積水。" },
-  { fn: () => { wandGroup.updateMatrixWorld(true); return wandGroup.localToWorld(new THREE.Vector3(0, 0.1, 1.2)).toArray(); }, p: [1.5, 3.0, 3.4], t: "蒸汽棒", d: "蒸汽棒由機身正面右邊中部、開關掣下面伸出，棒嘴有 4 個小孔，向外斜噴出 4 條幼細蒸氣加少少水霧。你可以用滑桿手動調校蒸汽棒方向。將棒嘴放入牛奶面下，蒸氣打入空氣同加熱，做出綿密奶泡。" },
+  { fn: () => { wandGroup.updateMatrixWorld(true); return wandGroup.localToWorld(new THREE.Vector3(0, 0.1, 1.2)).toArray(); }, p: [1.5, 3.0, 3.4], t: "蒸汽棒", d: "蒸汽棒由機身正面右邊中部、開關掣下面伸出，棒嘴有 4 個小孔，向外斜噴出 4 條幼細蒸氣加少少水霧。你可以用右下角方向掣（▲▼◀▶，◎ 回正）手動調校蒸汽棒方向。將棒嘴放入牛奶面下，蒸氣打入空氣同加熱，做出綿密奶泡。" },
   { p: [0, 1.75, 2.85], t: "出啡嘴與半月形分流", d: "沖煮頭手柄底部有半月形分流嘴，兩邊各有一個出啡嘴，將咖啡分成兩條幼流落杯，方便同時沖兩杯，亦令咖啡流得平穩。撳「開始沖啡」睇動畫。" },
   { p: [-1.2, 3.95, 2.35], t: "壓力錶（bar）", d: "黑針係鍋爐壓力，因為發熱管加熱同停止加熱，會喺約 0.9 至 1.2 bar 之間慢慢升降；紅針係泵壓力，沖啡時升到並維持約 9 bar，停咗就回落。" },
   { p: [-1.2, 2.45, 2.95], t: "熱水出口", d: "出水口喺壓力錶正下面，水柱垂直向下，高度同蒸汽棒平衡。用手指拖動杯移到水柱下，撳旁邊嘅藍圈掣或 💧 倒水；裝咗水嘅杯再拖去沖煮頭下面，撳 ☕ 沖 30 ml 咖啡，就係黑咖啡。" },
   { p: [1.5, 1.85, 3.6], t: "透明奶壺", d: "拖動奶壺到蒸汽棒下面，棒嘴小孔剛好喺奶面下一點點，開蒸氣：先輕輕入空氣令奶泡增加，棒嘴貼近奶面、牛奶未過約 45°C 時，奶泡會升到接近壺頂；之後再將牛奶打轉加熱到 55 至 65°C。左上角顯示牛奶溫度同奶泡百分比，約 55 至 65°C 打好，過 70°C 太熱。撳 🫗 令奶壺自動去到杯邊，企起壺咀倒奶入杯；再撳一下停止。撳 🥛 換新牛奶。" },
-  { p: [3.6, 4.5, 1.0], t: "磨豆機", d: "白色機身。先將沖煮頭手柄拖到粉嘴下面嘅托架，再撳 ⚙️ 或機身圓掣開始磨豆。咖啡豆會逐漸變細，磨好嘅粉由斜槽跌入手柄粉碗，約 18 g 自動停（常見雙份粉量）。之後將手柄拖返沖煮頭先可以沖啡。" },
+  { p: [3.6, 4.5, 1.0], t: "磨豆機", d: "白色機身。先將沖煮頭手柄拖到粉嘴下面嘅托架，再撳 ⚙️ 或機身圓掣開始磨豆。咖啡豆會逐漸變細，磨好嘅粉由斜槽跌入手柄粉碗，21 g 自動停（意大利常用粉量）。之後將手柄拖返沖煮頭先可以沖啡。" },
   { p: [0, 1.15, 4.2], t: "沖煮頭手柄", d: "手柄可以拖走。拖到磨豆機粉嘴下面嘅托架接粉，拖返沖煮頭下面就可以沖啡。亦可以撳右下角 🔧 令手柄自動來回。" },
   { p: [-0.5, 4.75, 1.0], t: "Espresso 杯", d: "細杯，平時放喺機頂暖杯位。點一下杯會落到左邊出啡嘴下面，撳 ☕ 約 8 秒沖 30 ml。" },
   { p: [0.5, 5.0, 1.0], t: "量杯", d: "量杯杯身有 15、20、25、30 ml 刻度同數字（30 紅線），平時放機頂。點一下落到右邊出啡嘴下面，撳 ☕ 睇咖啡液面升到邊條線。" },
